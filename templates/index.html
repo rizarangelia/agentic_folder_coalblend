@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoalBlend AI — Blending Optimization Engine</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#0f1117;--card:#1a1d27;--card2:#22263a;--border:#2e3350;
+    --accent:#7c3aed;--accent2:#06b6d4;--accent3:#10b981;
+    --warn:#f59e0b;--danger:#ef4444;--text:#e2e8f0;--muted:#64748b;--radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;}
+  .shell{display:flex;min-height:100vh;}
+  .sidebar{width:230px;background:var(--card);border-right:1px solid var(--border);padding:24px 0;flex-shrink:0;display:flex;flex-direction:column;}
+  .main{flex:1;overflow-x:hidden;}
+  .logo{padding:0 20px 28px;}
+  .logo-icon{font-size:28px;}
+  .logo-text{font-size:18px;font-weight:700;color:#fff;}
+  .logo-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:11px 20px;cursor:pointer;font-size:14px;color:var(--muted);border-left:3px solid transparent;transition:all .2s;}
+  .nav-item:hover{color:var(--text);background:var(--card2);}
+  .nav-item.active{color:#fff;background:rgba(124,58,237,.15);border-left-color:var(--accent);}
+  .nav-icon{font-size:18px;width:22px;text-align:center;}
+  .sidebar-footer{margin-top:auto;padding:16px 20px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);}
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;border-bottom:1px solid var(--border);background:var(--card);}
+  .topbar-title{font-size:20px;font-weight:700;}
+  .badge-live{background:rgba(16,185,129,.15);color:var(--accent3);border:1px solid var(--accent3);padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;display:flex;align-items:center;gap:5px;}
+  .dot-live{width:7px;height:7px;border-radius:50%;background:var(--accent3);animation:pulse 1.5s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  .page{display:none;padding:28px;}
+  .page.active{display:block;}
+
+  /* KPI */
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin-bottom:24px;}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;position:relative;overflow:hidden;}
+  .kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+  .kpi.purple::before{background:var(--accent)}.kpi.cyan::before{background:var(--accent2)}.kpi.green::before{background:var(--accent3)}.kpi.amber::before{background:var(--warn)}.kpi.red::before{background:var(--danger)}
+  .kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+  .kpi-value{font-size:24px;font-weight:700;color:#fff;}
+  .kpi-sub{font-size:11px;color:var(--muted);margin-top:4px;}
+  .kpi-icon{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:32px;opacity:.15;}
+
+  /* Cards / grid */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px;}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+  .section-title{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:16px;}
+  .section-title span{font-size:18px;}
+  .section-note{font-size:12px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;}
+
+  /* Table */
+  .tbl-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th{background:var(--card2);color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:10px 12px;text-align:left;white-space:nowrap;}
+  td{padding:10px 12px;border-top:1px solid var(--border);white-space:nowrap;}
+  tr:hover td{background:rgba(255,255,255,.02);}
+  tr.total-row td{background:var(--card2);font-weight:700;color:#fff;border-top:2px solid var(--border);}
+  td.num, th.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .cv-tag{font-size:11px;color:var(--accent2);}
+  .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;}
+  .badge.ok{background:rgba(16,185,129,.1);color:var(--accent3);border:1px solid var(--accent3);}
+  .badge.warn{background:rgba(245,158,11,.15);color:var(--warn);border:1px solid var(--warn);}
+  .badge.bad{background:rgba(239,68,68,.1);color:var(--danger);border:1px solid var(--danger);}
+
+  /* Progress */
+  .prog-wrap{width:100%;background:var(--card2);border-radius:20px;height:6px;overflow:hidden;min-width:70px;}
+  .prog-bar{height:100%;border-radius:20px;transition:width .4s ease;}
+  .prog-bar.green{background:var(--accent3)}.prog-bar.amber{background:var(--warn)}.prog-bar.purple{background:var(--accent)}.prog-bar.cyan{background:var(--accent2)}
+
+  /* Deal sliders (Blending page) */
+  .qty-control{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 16px;}
+  .qty-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+  .qty-label{font-size:13px;font-weight:600;color:#fff;}
+  .qty-max{font-size:11px;color:var(--muted);}
+  .qty-row{display:flex;align-items:center;gap:12px;}
+  .qty-slider{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:var(--border);outline:none;cursor:pointer;}
+  .qty-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid #fff;box-shadow:0 2px 8px rgba(124,58,237,.5);}
+  .qty-slider::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid #fff;}
+  .qty-input{width:110px;background:var(--card);border:1px solid var(--border);color:#fff;border-radius:8px;padding:6px 8px;font-size:13px;font-weight:700;text-align:right;outline:none;}
+  .qty-input:focus{border-color:var(--accent);}
+  .deal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;}
+
+  /* Blending matrix */
+  .matrix-cell-zero{color:var(--muted);opacity:.4;}
+  .matrix-cell-val{color:#fff;font-weight:600;}
+  .allow-no{opacity:.25;}
+
+  /* Chart */
+  .chart-wrap{position:relative;height:240px;}
+  .chart-wrap.tall{height:300px;}
+
+  /* Spinner */
+  .spinner-wrap{display:flex;align-items:center;justify-content:center;height:200px;}
+  .spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  @media (max-width:900px){ .grid-2{grid-template-columns:1fr;} .sidebar{width:64px;} .logo-text,.logo-sub,.nav-item span.nav-txt,.sidebar-footer{display:none;} }
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">⛏️</div>
+    <div class="logo-text">CoalBlend AI</div>
+    <div class="logo-sub">Blending Intelligence</div>
+  </div>
+  <div class="nav-item active" onclick="showPage('dashboard')"><span class="nav-icon">📊</span><span class="nav-txt">Dashboard</span></div>
+  <div class="nav-item" onclick="showPage('available')"><span class="nav-icon">📦</span><span class="nav-txt">Available Product</span></div>
+  <div class="nav-item" onclick="showPage('blending')"><span class="nav-icon">⚖️</span><span class="nav-txt">Blending Plan</span></div>
+  <div class="nav-item" onclick="showPage('revenue')"><span class="nav-icon">💰</span><span class="nav-txt">Revenue</span></div>
+  <div class="sidebar-footer" id="sidebar-footer">Loading…</div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-title" id="page-title">Dashboard Overview</div>
+    <div class="badge-live"><span class="dot-live"></span> Live Simulation</div>
+  </div>
+
+  <!-- ═══ PAGE 1 : DASHBOARD — opening / coal getting / shipment / closing per site (qty & quality) ═══ -->
+  <div class="page active" id="page-dashboard">
+    <div class="kpi-grid" id="kpi-grid"><div class="spinner-wrap"><div class="spinner"></div></div></div>
+
+    <div class="card">
+      <div class="section-title"><span>🏭</span>Coal Balance per Site — Quantity &amp; Quality</div>
+      <div class="section-note">Opening Stock + Coal Getting − Coal Shipment = Closing Stock. Kualitas dalam CV GAR (kcal/kg).</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Site</th>
+          <th class="num">Opening Stock</th><th class="num">CV</th>
+          <th class="num">Coal Getting</th><th class="num">CV</th>
+          <th class="num">Coal Shipment</th><th class="num">CV</th>
+          <th class="num">Closing Stock</th><th class="num">CV</th>
+          <th>Status Closing</th>
+        </tr></thead>
+        <tbody id="dash-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title"><span>📊</span>Coal Balance Flow per Site (MT)</div>
+        <div class="chart-wrap tall"><canvas id="chart-balance"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="section-title"><span>🔥</span>Kualitas (CV GAR) per Site</div>
+        <div class="chart-wrap tall"><canvas id="chart-cv"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ PAGE 2 : AVAILABLE PRODUCT — opening + coal getting ═══ -->
+  <div class="page" id="page-available">
+    <div class="card">
+      <div class="section-title"><span>📦</span>Available Product = Opening Stock + Coal Getting Plan</div>
+      <div class="section-note">Maksimal batubara yang bisa dikapalkan bulan ini per site, beserta kualitasnya.</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Site</th>
+          <th class="num">Opening Stock (MT)</th>
+          <th class="num">Coal Getting Plan (MT)</th>
+          <th class="num">Available Product (MT)</th>
+          <th class="num">Kualitas GAR (kcal/kg)</th>
+          <th class="num">Plan Kapasitas Jetty (MT)</th>
+          <th>Utilisasi Shipment</th>
+        </tr></thead>
+        <tbody id="avail-tbody"></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="section-title"><span>📊</span>Komposisi Available Product per Site</div>
+      <div class="chart-wrap tall"><canvas id="chart-available"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ═══ PAGE 3 : BLENDING PLAN — tonnage brand & tonnage site pemblendingnya ═══ -->
+  <div class="page" id="page-blending">
+    <div class="card">
+      <div class="section-title"><span>🎚️</span>Shipment Schedule Deal per Brand (MT)</div>
+      <div class="section-note">Geser untuk mensimulasikan perubahan volume deal — optimizer akan menghitung ulang blending &amp; sisa product yang direkomendasikan untuk dijual (Optimize).</div>
+      <div class="deal-grid" id="deal-controls"></div>
+      <div id="solver-info" style="margin-top:12px;font-size:11px;color:var(--muted);"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title"><span>🏷️</span>Tonnage per Brand</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Brand</th>
+          <th class="num">Deal (MT)</th>
+          <th class="num">Optimize (MT)</th>
+          <th class="num">Total Shipment (MT)</th>
+          <th class="num">CV Blending</th>
+          <th class="num">Band CV (min–max)</th>
+          <th>Kualitas</th>
+        </tr></thead>
+        <tbody id="brand-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title"><span>⚖️</span>Matriks Blending — Tonnage Site → Brand (MT)</div>
+      <div class="section-note">Sel abu-abu redup = kombinasi tidak diizinkan pada Blending Allowance (Model 5).</div>
+      <div class="tbl-wrap"><table id="matrix-table">
+        <thead id="matrix-thead"></thead>
+        <tbody id="matrix-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title"><span>📊</span>Komposisi Site Pemblending per Brand</div>
+      <div class="chart-wrap tall"><canvas id="chart-matrix"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title"><span>🧮</span>Solver Constraints — Model 1 s.d. 9 (OpenSolver / CBC)</div>
+      <div class="section-note">Audit setiap constraint terhadap solusi optimizer, meniru daftar model OpenSolver di Excel. <b>Binding</b> = constraint aktif tepat di batasnya (menentukan solusi optimal).</div>
+      <div id="constraint-summary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;"></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Model</th><th>Constraint</th>
+          <th class="num">LHS (solusi)</th><th></th><th class="num">RHS (batas)</th>
+          <th class="num">Slack</th><th>Status</th>
+        </tr></thead>
+        <tbody id="constraint-tbody"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <!-- ═══ PAGE 4 : REVENUE — tonnage product x harga saja ═══ -->
+  <div class="page" id="page-revenue">
+    <div class="kpi-grid" id="rev-kpi"></div>
+    <div class="card">
+      <div class="section-title"><span>💰</span>Revenue = Tonnage Product × Harga</div>
+      <div class="section-note">Harga aktual mengikuti kualitas blending: harga = base price × (CV blending ÷ CV kontrak).</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Brand</th>
+          <th class="num">Tonnage (MT)</th>
+          <th class="num">Base Price ($/MT)</th>
+          <th class="num">CV Blending / Kontrak</th>
+          <th class="num">Harga Aktual ($/MT)</th>
+          <th class="num">Revenue ($)</th>
+        </tr></thead>
+        <tbody id="rev-tbody"></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="section-title"><span>📊</span>Revenue per Brand</div>
+      <div class="chart-wrap tall"><canvas id="chart-revenue"></canvas></div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let RAW = null;      // /api/raw_data — master sites, brands, allowance
+let OPT = null;      // /api/optimize — hasil optimizer
+let charts = {};
+const dealQty = {};  // { EBO: 70000, ... } — override user
+
+const $ = id => document.getElementById(id);
+const fmtN = n => Number(n).toLocaleString('en-US', {maximumFractionDigits: 0});
+const fmt$ = n => '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const PALETTE = ['#7c3aed','#06b6d4','#10b981','#f59e0b','#ef4444','#a78bfa','#22d3ee','#f472b6'];
+
+// ═══════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════
+const PAGE_TITLES = {
+  dashboard: 'Dashboard Overview',
+  available: 'Available Product',
+  blending:  'Blending Plan',
+  revenue:   'Revenue',
+};
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  $('page-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => { if (n.getAttribute('onclick')?.includes(name)) n.classList.add('active'); });
+  $('page-title').textContent = PAGE_TITLES[name];
+}
+
+// ═══════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════
+async function boot() {
+  RAW = await (await fetch('/api/raw_data')).json();
+  for (const b of RAW.brands) dealQty[b.id] = b.deal;
+  await runOptimizer();
+  renderDealControls();
+  renderAll();
+  $('sidebar-footer').innerHTML = 'Run: BLEND-2026-06<br>PT Berau Coal — Marketing Ops';
+}
+
+async function runOptimizer() {
+  const params = RAW.brands.map(b => `${b.id}=${dealQty[b.id]}`).join('&');
+  OPT = await (await fetch('/api/optimize?' + params)).json();
+}
+
+let debounce = null;
+function scheduleReoptimize() {
+  clearTimeout(debounce);
+  debounce = setTimeout(async () => {
+    await runOptimizer();
+    renderAll();
+  }, 200);
+}
+
+function renderAll() {
+  renderDashboard();
+  renderAvailable();
+  renderBlending();
+  renderRevenue();
+}
+
+// ═══════════════════════════════════════════════════════
+// PAGE 1 — DASHBOARD
+// ═══════════════════════════════════════════════════════
+function renderDashboard() {
+  const s = OPT.summary;
+  $('kpi-grid').innerHTML = `
+    <div class="kpi purple"><div class="kpi-label">Opening Stock</div>
+      <div class="kpi-value">${fmtN(s.opening_qty)} MT</div>
+      <div class="kpi-sub">CV rata-rata ${fmtN(s.opening_cv)} kcal/kg</div><div class="kpi-icon">📦</div></div>
+    <div class="kpi cyan"><div class="kpi-label">Coal Getting</div>
+      <div class="kpi-value">${fmtN(s.coal_getting_qty)} MT</div>
+      <div class="kpi-sub">CV rata-rata ${fmtN(s.coal_getting_cv)} kcal/kg</div><div class="kpi-icon">⛏️</div></div>
+    <div class="kpi green"><div class="kpi-label">Coal Shipment</div>
+      <div class="kpi-value">${fmtN(s.shipment_qty)} MT</div>
+      <div class="kpi-sub">CV rata-rata ${fmtN(s.shipment_cv)} kcal/kg · cap ${fmtN(s.shipment_cap)} MT</div><div class="kpi-icon">🚢</div></div>
+    <div class="kpi amber"><div class="kpi-label">Closing Stock</div>
+      <div class="kpi-value">${fmtN(s.closing_qty)} MT</div>
+      <div class="kpi-sub">CV rata-rata ${fmtN(s.closing_cv)} kcal/kg</div><div class="kpi-icon">🏗️</div></div>
+    <div class="kpi red"><div class="kpi-label">Total Revenue</div>
+      <div class="kpi-value">${fmt$(s.total_revenue)}</div>
+      <div class="kpi-sub">Deal ${fmtN(s.deal_qty)} + Optimize ${fmtN(s.optimize_qty)} MT</div><div class="kpi-icon">💰</div></div>`;
+
+  $('dash-tbody').innerHTML = OPT.sites.map(st => `
+    <tr>
+      <td style="font-weight:600;color:#fff">${st.name}</td>
+      <td class="num">${fmtN(st.opening)}</td><td class="num cv-tag">${fmtN(st.cv)}</td>
+      <td class="num">${fmtN(st.coal_getting)}</td><td class="num cv-tag">${fmtN(st.cv)}</td>
+      <td class="num">${fmtN(st.shipment)}</td><td class="num cv-tag">${fmtN(st.shipment_cv)}</td>
+      <td class="num">${fmtN(st.closing)}</td><td class="num cv-tag">${fmtN(st.cv)}</td>
+      <td><span class="badge ${st.closing_ok ? 'ok' : 'bad'}">${st.closing_ok ? '✓ dalam band' : '✗ di luar band'} ${fmtN(st.closing_min)}–${fmtN(st.closing_max)}</span></td>
+    </tr>`).join('') + `
+    <tr class="total-row">
+      <td>Total</td>
+      <td class="num">${fmtN(OPT.summary.opening_qty)}</td><td class="num cv-tag">${fmtN(OPT.summary.opening_cv)}</td>
+      <td class="num">${fmtN(OPT.summary.coal_getting_qty)}</td><td class="num cv-tag">${fmtN(OPT.summary.coal_getting_cv)}</td>
+      <td class="num">${fmtN(OPT.summary.shipment_qty)}</td><td class="num cv-tag">${fmtN(OPT.summary.shipment_cv)}</td>
+      <td class="num">${fmtN(OPT.summary.closing_qty)}</td><td class="num cv-tag">${fmtN(OPT.summary.closing_cv)}</td>
+      <td></td>
+    </tr>`;
+
+  const labels = OPT.sites.map(s => s.name);
+  makeChart('chart-balance', {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label: 'Opening Stock', data: OPT.sites.map(s => s.opening),      backgroundColor: '#7c3aed' },
+      { label: 'Coal Getting',  data: OPT.sites.map(s => s.coal_getting), backgroundColor: '#06b6d4' },
+      { label: 'Coal Shipment', data: OPT.sites.map(s => s.shipment),     backgroundColor: '#10b981' },
+      { label: 'Closing Stock', data: OPT.sites.map(s => s.closing),      backgroundColor: '#f59e0b' },
+    ]},
+    options: chartOpts(),
+  });
+  makeChart('chart-cv', {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'CV GAR (kcal/kg)', data: OPT.sites.map(s => s.cv),
+      backgroundColor: OPT.sites.map((_, i) => PALETTE[i % PALETTE.length]) }]},
+    options: chartOpts(false),
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// PAGE 2 — AVAILABLE PRODUCT
+// ═══════════════════════════════════════════════════════
+function renderAvailable() {
+  $('avail-tbody').innerHTML = OPT.sites.map(st => `
+    <tr>
+      <td style="font-weight:600;color:#fff">${st.name}</td>
+      <td class="num">${fmtN(st.opening)}</td>
+      <td class="num">${fmtN(st.coal_getting)}</td>
+      <td class="num" style="font-weight:700;color:#fff">${fmtN(st.available)}</td>
+      <td class="num cv-tag">${fmtN(st.cv)}</td>
+      <td class="num">${fmtN(st.jetty_cap)}</td>
+      <td><div style="display:flex;align-items:center;gap:8px">
+        <div class="prog-wrap"><div class="prog-bar ${st.utilization_pct > 90 ? 'amber' : 'green'}" style="width:${Math.min(st.utilization_pct,100)}%"></div></div>
+        <span style="font-size:11px;color:var(--muted)">${st.utilization_pct}%</span></div></td>
+    </tr>`).join('') + `
+    <tr class="total-row">
+      <td>Total</td>
+      <td class="num">${fmtN(OPT.summary.opening_qty)}</td>
+      <td class="num">${fmtN(OPT.summary.coal_getting_qty)}</td>
+      <td class="num">${fmtN(OPT.summary.available_qty)}</td>
+      <td></td>
+      <td class="num">${fmtN(OPT.summary.shipment_cap)}</td>
+      <td></td>
+    </tr>`;
+
+  makeChart('chart-available', {
+    type: 'bar',
+    data: { labels: OPT.sites.map(s => s.name), datasets: [
+      { label: 'Opening Stock', data: OPT.sites.map(s => s.opening),      backgroundColor: '#7c3aed', stack: 'a' },
+      { label: 'Coal Getting',  data: OPT.sites.map(s => s.coal_getting), backgroundColor: '#06b6d4', stack: 'a' },
+    ]},
+    options: chartOpts(true, true),
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// PAGE 3 — BLENDING PLAN
+// ═══════════════════════════════════════════════════════
+function renderDealControls() {
+  $('deal-controls').innerHTML = RAW.brands.map(b => `
+    <div class="qty-control">
+      <div class="qty-header">
+        <span class="qty-label">${b.name}</span>
+        <span class="qty-max">max: ${fmtN(b.max_ship)} MT</span>
+      </div>
+      <div class="qty-row">
+        <input type="range" class="qty-slider" id="slider-${b.id}" min="0" max="${b.max_ship}" step="5000" value="${dealQty[b.id]}"
+          oninput="onDealChange('${b.id}', this.value)">
+        <input type="number" class="qty-input" id="input-${b.id}" min="0" max="${b.max_ship}" step="5000" value="${dealQty[b.id]}"
+          onchange="onDealChange('${b.id}', this.value)">
+      </div>
+    </div>`).join('');
+}
+
+function onDealChange(id, val) {
+  const b = RAW.brands.find(x => x.id === id);
+  const v = Math.max(0, Math.min(+val || 0, b.max_ship));
+  dealQty[id] = v;
+  $('slider-' + id).value = v;
+  $('input-' + id).value = v;
+  scheduleReoptimize();
+}
+
+function renderBlending() {
+  $('solver-info').textContent = 'Solver: ' + OPT.solver;
+
+  $('brand-tbody').innerHTML = OPT.brands.map((b, i) => `
+    <tr>
+      <td style="font-weight:600;color:#fff"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${PALETTE[i % PALETTE.length]};margin-right:7px"></span>${b.name}</td>
+      <td class="num">${fmtN(OPT.deal_used[b.id])}</td>
+      <td class="num" style="color:var(--accent2)">${fmtN(b.optimize)}</td>
+      <td class="num" style="font-weight:700;color:#fff">${fmtN(b.tonnage)}</td>
+      <td class="num cv-tag">${b.cv_blend ? fmtN(b.cv_blend) : '—'}</td>
+      <td class="num">${fmtN(b.cv_min)} – ${fmtN(b.cv_max)}</td>
+      <td><span class="badge ${b.quality_ok ? 'ok' : 'bad'}">${b.quality_ok ? '✓ on-spec' : '✗ off-spec'}</span></td>
+    </tr>`).join('') + `
+    <tr class="total-row">
+      <td>Total</td>
+      <td class="num">${fmtN(Object.values(OPT.deal_used).reduce((a, v) => a + v, 0))}</td>
+      <td class="num">${fmtN(OPT.summary.optimize_qty)}</td>
+      <td class="num">${fmtN(OPT.summary.shipment_qty)}</td>
+      <td></td><td></td><td></td>
+    </tr>`;
+
+  // Matrix site × brand
+  $('matrix-thead').innerHTML = '<tr><th>Site \\ Brand</th>' +
+    OPT.brands.map(b => `<th class="num">${b.name}</th>`).join('') +
+    '<th class="num">Total Blending</th></tr>';
+
+  $('matrix-tbody').innerHTML = OPT.sites.map(st => {
+    const cells = OPT.brands.map((b, j) => {
+      const v = st.blending[b.id];
+      const allowed = RAW.allowance[st.id][j];
+      const cls = !allowed ? 'allow-no' : (v > 0.5 ? 'matrix-cell-val' : 'matrix-cell-zero');
+      return `<td class="num ${cls}">${!allowed ? '·' : fmtN(v)}</td>`;
+    }).join('');
+    return `<tr><td style="font-weight:600;color:#fff">${st.name} <span class="cv-tag">(${fmtN(st.cv)})</span></td>${cells}
+      <td class="num" style="font-weight:700;color:#fff">${fmtN(st.shipment)}</td></tr>`;
+  }).join('') + `
+    <tr class="total-row"><td>Total Shipment</td>` +
+    OPT.brands.map(b => `<td class="num">${fmtN(b.tonnage)}</td>`).join('') +
+    `<td class="num">${fmtN(OPT.summary.shipment_qty)}</td></tr>`;
+
+  renderConstraints();
+
+  makeChart('chart-matrix', {
+    type: 'bar',
+    data: {
+      labels: OPT.brands.map(b => b.name),
+      datasets: OPT.sites.map((st, i) => ({
+        label: st.name,
+        data: OPT.brands.map(b => st.blending[b.id]),
+        backgroundColor: PALETTE[i % PALETTE.length],
+        stack: 's',
+      })),
+    },
+    options: chartOpts(true, true),
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// CONSTRAINT AUDIT — Model 1 s.d. 9 ala OpenSolver
+// ═══════════════════════════════════════════════════════
+const MODEL_DESC = {
+  'Model 1': 'Total shipment ≥ Shipment Schedule Deal',
+  'Model 2': 'Total shipment ≤ max',
+  'Model 3': 'Total blending ≤ Available Product',
+  'Model 4': 'Total blending ≤ Plan Kapasitas Shipment',
+  'Model 5': 'Blending Allowance matrix',
+  'Model 6': 'Weighted avg CV blending ≥ min',
+  'Model 7': 'Weighted avg CV blending ≤ max',
+  'Model 8': 'Closing stock ≥ min',
+  'Model 9': 'Closing stock ≤ max',
+};
+
+function renderConstraints() {
+  const cons = OPT.constraints || [];
+  const nSat = cons.filter(c => c.satisfied).length;
+  const nBind = cons.filter(c => c.binding).length;
+  const nViol = cons.length - nSat;
+
+  $('constraint-summary').innerHTML = `
+    <span class="badge ${nViol === 0 ? 'ok' : 'bad'}">${nViol === 0 ? '✓ semua constraint terpenuhi' : '✗ ' + nViol + ' pelanggaran'}</span>
+    <span class="badge warn">${nBind} binding</span>
+    <span class="badge ok" style="border-color:var(--border);color:var(--muted);background:var(--card2)">${cons.length} constraint dievaluasi</span>`;
+
+  $('constraint-tbody').innerHTML = cons.map(c => `
+    <tr>
+      <td><span style="font-weight:700;color:var(--accent2)">${c.model}</span>
+        <div style="font-size:10px;color:var(--muted)">${MODEL_DESC[c.model] || ''}</div></td>
+      <td style="white-space:normal;min-width:200px">${c.label}</td>
+      <td class="num" style="font-weight:600;color:#fff">${fmtN(c.lhs)} <span class="cv-tag">${c.unit}</span></td>
+      <td style="color:var(--muted);text-align:center">${c.op === '<=' ? '≤' : '≥'}</td>
+      <td class="num">${fmtN(c.rhs)}</td>
+      <td class="num" style="color:${c.binding ? 'var(--warn)' : 'var(--muted)'}">${fmtN(c.slack)}</td>
+      <td>${!c.satisfied
+        ? '<span class="badge bad">✗ violated</span>'
+        : c.binding
+          ? '<span class="badge warn">● binding</span>'
+          : '<span class="badge ok">✓ satisfied</span>'}</td>
+    </tr>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// PAGE 4 — REVENUE (tonnage × harga saja)
+// ═══════════════════════════════════════════════════════
+function renderRevenue() {
+  const s = OPT.summary;
+  const best = [...OPT.brands].sort((a, b) => b.revenue - a.revenue)[0];
+  $('rev-kpi').innerHTML = `
+    <div class="kpi green"><div class="kpi-label">Total Revenue</div>
+      <div class="kpi-value">${fmt$(s.total_revenue)}</div>
+      <div class="kpi-sub">${fmtN(s.shipment_qty)} MT terkapalkan</div><div class="kpi-icon">💰</div></div>
+    <div class="kpi purple"><div class="kpi-label">Revenue Tertinggi</div>
+      <div class="kpi-value">${best.name}</div>
+      <div class="kpi-sub">${fmt$(best.revenue)} · ${fmtN(best.tonnage)} MT</div><div class="kpi-icon">🏆</div></div>
+    <div class="kpi cyan"><div class="kpi-label">Rata-rata Harga</div>
+      <div class="kpi-value">${fmt$(s.shipment_qty ? s.total_revenue / s.shipment_qty : 0)}/MT</div>
+      <div class="kpi-sub">blended average seluruh brand</div><div class="kpi-icon">📈</div></div>`;
+
+  $('rev-tbody').innerHTML = OPT.brands.map((b, i) => `
+    <tr>
+      <td style="font-weight:600;color:#fff"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${PALETTE[i % PALETTE.length]};margin-right:7px"></span>${b.name}</td>
+      <td class="num">${fmtN(b.tonnage)}</td>
+      <td class="num">${fmt$(b.base_price)}</td>
+      <td class="num cv-tag">${b.cv_blend ? fmtN(b.cv_blend) : '—'} / ${fmtN(b.cv_base)}</td>
+      <td class="num">${fmt$(b.price)}</td>
+      <td class="num" style="font-weight:700;color:var(--accent3)">${fmt$(b.revenue)}</td>
+    </tr>`).join('') + `
+    <tr class="total-row">
+      <td>Total</td>
+      <td class="num">${fmtN(s.shipment_qty)}</td>
+      <td></td><td></td><td></td>
+      <td class="num" style="color:var(--accent3)">${fmt$(s.total_revenue)}</td>
+    </tr>`;
+
+  makeChart('chart-revenue', {
+    type: 'bar',
+    data: { labels: OPT.brands.map(b => b.name), datasets: [{
+      label: 'Revenue ($)',
+      data: OPT.brands.map(b => b.revenue),
+      backgroundColor: OPT.brands.map((_, i) => PALETTE[i % PALETTE.length]),
+    }]},
+    options: chartOpts(false),
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// CHART HELPERS
+// ═══════════════════════════════════════════════════════
+function chartOpts(showLegend = true, stacked = false) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: showLegend, labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
+    scales: {
+      x: { stacked, ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,.04)' } },
+      y: { stacked, ticks: { color: '#94a3b8', font: { size: 11 }, callback: v => Number(v).toLocaleString() }, grid: { color: 'rgba(255,255,255,.06)' } },
+    },
+  };
+}
+
+function makeChart(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id).getContext('2d'), cfg);
+}
+
+boot();
+</script>
+</body>
+</html>
