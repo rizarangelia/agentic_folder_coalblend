@@ -8,15 +8,13 @@ Model 1–9 dan objective Total Revenue).
 ## Menjalankan
 
 ```bash
-pip install flask pulp scipy
+pip install -r requirements.txt
 python app.py
 # buka http://localhost:5000
 ```
 
-> Solver utama: **PuLP + COIN-OR CBC** — engine yang sama dengan add-in OpenSolver
-> di Excel. Fallback: scipy HiGHS. `GET /api/optimize` juga mengembalikan
-> `constraints[]`: audit Model 1–9 (LHS/RHS/slack/binding) ala dialog OpenSolver.
-> Tanpa scipy, aplikasi memakai baseline hasil solver Excel (statis).
+> `pulp` dipakai untuk solver LP (CBC). Ringan, cocok untuk deploy.
+> Tanpa pulp, aplikasi memakai baseline hasil solver Excel (statis).
 
 ## Struktur Halaman (sesuai feedback)
 

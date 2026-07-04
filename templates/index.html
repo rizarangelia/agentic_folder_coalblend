@@ -214,20 +214,6 @@
       <div class="section-title"><span>📊</span>Komposisi Site Pemblending per Brand</div>
       <div class="chart-wrap tall"><canvas id="chart-matrix"></canvas></div>
     </div>
-
-    <div class="card">
-      <div class="section-title"><span>🧮</span>Solver Constraints — Model 1 s.d. 9 (OpenSolver / CBC)</div>
-      <div class="section-note">Audit setiap constraint terhadap solusi optimizer, meniru daftar model OpenSolver di Excel. <b>Binding</b> = constraint aktif tepat di batasnya (menentukan solusi optimal).</div>
-      <div id="constraint-summary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;"></div>
-      <div class="tbl-wrap"><table>
-        <thead><tr>
-          <th>Model</th><th>Constraint</th>
-          <th class="num">LHS (solusi)</th><th></th><th class="num">RHS (batas)</th>
-          <th class="num">Slack</th><th>Status</th>
-        </tr></thead>
-        <tbody id="constraint-tbody"></tbody>
-      </table></div>
-    </div>
   </div>
 
   <!-- ═══ PAGE 4 : REVENUE — tonnage product x harga saja ═══ -->
@@ -483,8 +469,6 @@ function renderBlending() {
     OPT.brands.map(b => `<td class="num">${fmtN(b.tonnage)}</td>`).join('') +
     `<td class="num">${fmtN(OPT.summary.shipment_qty)}</td></tr>`;
 
-  renderConstraints();
-
   makeChart('chart-matrix', {
     type: 'bar',
     data: {
@@ -498,49 +482,6 @@ function renderBlending() {
     },
     options: chartOpts(true, true),
   });
-}
-
-// ═══════════════════════════════════════════════════════
-// CONSTRAINT AUDIT — Model 1 s.d. 9 ala OpenSolver
-// ═══════════════════════════════════════════════════════
-const MODEL_DESC = {
-  'Model 1': 'Total shipment ≥ Shipment Schedule Deal',
-  'Model 2': 'Total shipment ≤ max',
-  'Model 3': 'Total blending ≤ Available Product',
-  'Model 4': 'Total blending ≤ Plan Kapasitas Shipment',
-  'Model 5': 'Blending Allowance matrix',
-  'Model 6': 'Weighted avg CV blending ≥ min',
-  'Model 7': 'Weighted avg CV blending ≤ max',
-  'Model 8': 'Closing stock ≥ min',
-  'Model 9': 'Closing stock ≤ max',
-};
-
-function renderConstraints() {
-  const cons = OPT.constraints || [];
-  const nSat = cons.filter(c => c.satisfied).length;
-  const nBind = cons.filter(c => c.binding).length;
-  const nViol = cons.length - nSat;
-
-  $('constraint-summary').innerHTML = `
-    <span class="badge ${nViol === 0 ? 'ok' : 'bad'}">${nViol === 0 ? '✓ semua constraint terpenuhi' : '✗ ' + nViol + ' pelanggaran'}</span>
-    <span class="badge warn">${nBind} binding</span>
-    <span class="badge ok" style="border-color:var(--border);color:var(--muted);background:var(--card2)">${cons.length} constraint dievaluasi</span>`;
-
-  $('constraint-tbody').innerHTML = cons.map(c => `
-    <tr>
-      <td><span style="font-weight:700;color:var(--accent2)">${c.model}</span>
-        <div style="font-size:10px;color:var(--muted)">${MODEL_DESC[c.model] || ''}</div></td>
-      <td style="white-space:normal;min-width:200px">${c.label}</td>
-      <td class="num" style="font-weight:600;color:#fff">${fmtN(c.lhs)} <span class="cv-tag">${c.unit}</span></td>
-      <td style="color:var(--muted);text-align:center">${c.op === '<=' ? '≤' : '≥'}</td>
-      <td class="num">${fmtN(c.rhs)}</td>
-      <td class="num" style="color:${c.binding ? 'var(--warn)' : 'var(--muted)'}">${fmtN(c.slack)}</td>
-      <td>${!c.satisfied
-        ? '<span class="badge bad">✗ violated</span>'
-        : c.binding
-          ? '<span class="badge warn">● binding</span>'
-          : '<span class="badge ok">✓ satisfied</span>'}</td>
-    </tr>`).join('');
 }
 
 // ═══════════════════════════════════════════════════════

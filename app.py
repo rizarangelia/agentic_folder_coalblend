@@ -76,11 +76,6 @@ EXCEL_BASELINE = {
 
 # ══════════════════════════════════════════════════════════════════════════
 # OPTIMIZER — Linear Program, Model 1 s.d. Model 9 (sheet "Contoh Model")
-#
-# Engine utama: COIN-OR CBC via PuLP — engine yang SAMA dengan yang dipakai
-# OpenSolver di Excel (file Opensolver/Solvers/*/cbc.exe pada add-in),
-# sehingga logika & hasil solver konsisten dengan workbook aslinya.
-# Fallback : scipy HiGHS → baseline hasil solver Excel.
 # ══════════════════════════════════════════════════════════════════════════
 def solve_blending(deal_override=None):
     """
@@ -89,190 +84,70 @@ def solve_blending(deal_override=None):
     Objective  : max Σ_j  base_price_j / cv_base_j * Σ_i x[i][j] * cv_i
                  (ekuivalen dgn revenue = tonase_j * harga_j * CV_blend/CV_base — linier)
 
-    Model 1    : Σ_i x[i][j] >= deal_j                (I8:P8 >= I9:P9)
-    Model 2    : Σ_i x[i][j] <= max_ship_j            (I8:P8 <= I10:P10)
-    Model 3    : Σ_j x[i][j] <= available_i           (R3:R7 <= E3:E7)
-    Model 4    : Σ_ij x[i][j] <= 3.000.000            (R8 <= T8)
-    Model 5    : x[i][j] <= allowance[i][j]           (I3:P7 <= X3:AE7)
-    Model 6    : Σ_i x[i][j]*cv_i >= cv_min_j * Σ_i x[i][j]   (I22:P22 >= I27:P27)
-    Model 7    : Σ_i x[i][j]*cv_i <= cv_max_j * Σ_i x[i][j]   (I22:P22 <= I28:P28)
-    Model 8    : available_i - Σ_j x[i][j] >= closing_min_i   (C34:C38 >= D34:D38)
-    Model 9    : available_i - Σ_j x[i][j] <= closing_max_i   (C34:C38 <= E34:E38)
+    Model 1    : Σ_i x[i][j] >= deal_j                (total shipment >= schedule deal)
+    Model 2    : Σ_i x[i][j] <= max_ship_j            (total shipment <= max)
+    Model 3    : Σ_j x[i][j] <= available_i           (blending <= available product)
+    Model 4    : Σ_ij x[i][j] <= 3.000.000            (total <= plan kapasitas shipment)
+    Model 5    : x[i][j] <= allowance[i][j]           (blending allowance matrix)
+    Model 6    : Σ_i x[i][j]*cv_i >= cv_min_j * Σ_i x[i][j]   (weighted avg >= min)
+    Model 7    : Σ_i x[i][j]*cv_i <= cv_max_j * Σ_i x[i][j]   (weighted avg <= max)
+    Model 8    : available_i - Σ_j x[i][j] >= closing_min_i   (closing stock >= min)
+    Model 9    : available_i - Σ_j x[i][j] <= closing_max_i   (closing stock <= max)
     """
-    deals = {b["id"]: (deal_override.get(b["id"], b["deal"]) if deal_override else b["deal"])
-             for b in BRANDS}
-    matrix, info = _solve_cbc(deals)
-    if matrix is None:
-        matrix, info = _solve_scipy(deals)
-    if matrix is None:
-        matrix = _baseline_solution()
-        info = ("⚠ kombinasi deal tidak feasible terhadap Model 1–9 — "
-                "menampilkan baseline Excel; lihat panel constraint untuk pelanggaran. "
-                f"({info})")
-    return matrix, info
+    n_s, n_b = len(SITES), len(BRANDS)
+    deals = [deal_override.get(b["id"], b["deal"]) if deal_override else b["deal"] for b in BRANDS]
 
-
-def _solve_cbc(deals):
-    """Solver utama: PuLP + COIN-OR CBC (engine default OpenSolver)."""
     try:
         import pulp
     except ImportError:
-        return None, "pulp tidak terpasang (pip install pulp) — coba scipy"
+        return _baseline_solution(), "excel-baseline (pulp tidak terpasang — pip install pulp)"
 
     prob = pulp.LpProblem("coal_blending", pulp.LpMaximize)
 
-    # Decision variables — Model 5 (allowance) diterapkan sebagai upper bound
+    # Decision variables x[i][j] dengan bounds Model 5 (allowance) langsung di upper bound
     x = {}
-    for s in SITES:
-        avail = s["opening"] + s["coal_getting"]
-        for j, b in enumerate(BRANDS):
-            ub = avail if ALLOWANCE[s["id"]][j] else 0
-            x[s["id"], b["id"]] = pulp.LpVariable(f"x_{s['id']}_{b['id']}", 0, ub)
-
-    # Objective : Total Revenue (I46) = Σ price/cv_base * Σ x*cv
-    prob += pulp.lpSum(
-        (b["base_price"] / b["cv_base"]) * s["cv"] * x[s["id"], b["id"]]
-        for s in SITES for b in BRANDS
-    ), "Total_Revenue"
-
-    for b in BRANDS:
-        ship_b = pulp.lpSum(x[s["id"], b["id"]] for s in SITES)
-        prob += ship_b >= deals[b["id"]],  f"M1_deal_{b['id']}"
-        prob += ship_b <= b["max_ship"],   f"M2_max_{b['id']}"
-        cv_b = pulp.lpSum(s["cv"] * x[s["id"], b["id"]] for s in SITES)
-        prob += cv_b >= b["cv_min"] * ship_b, f"M6_cvmin_{b['id']}"
-        prob += cv_b <= b["cv_max"] * ship_b, f"M7_cvmax_{b['id']}"
-
-    for s in SITES:
-        avail = s["opening"] + s["coal_getting"]
-        ship_s = pulp.lpSum(x[s["id"], b["id"]] for b in BRANDS)
-        prob += ship_s <= avail,                       f"M3_avail_{s['id']}"
-        prob += ship_s <= avail - s["closing_min"],    f"M8_closemin_{s['id']}"
-        prob += ship_s >= avail - s["closing_max"],    f"M9_closemax_{s['id']}"
-
-    prob += pulp.lpSum(x.values()) <= TOTAL_SHIPMENT_CAP, "M4_ship_cap"
-
-    status = prob.solve(pulp.PULP_CBC_CMD(msg=0))
-    if pulp.LpStatus[status] != "Optimal":
-        return None, f"CBC {pulp.LpStatus[status]} — coba scipy"
-
-    matrix = {s["id"]: [round(x[s["id"], b["id"]].value() or 0.0, 2) for b in BRANDS]
-              for s in SITES}
-    return matrix, "COIN-OR CBC via PuLP (engine OpenSolver) — optimal"
-
-
-def _solve_scipy(deals):
-    """Fallback: scipy HiGHS — formulasi identik."""
-    try:
-        import numpy as np
-        from scipy.optimize import linprog
-    except ImportError:
-        return None, "scipy juga tidak terpasang — pakai baseline Excel"
-
-    n_s, n_b = len(SITES), len(BRANDS)
-    nv = n_s * n_b
-    idx = lambda i, j: i * n_b + j
-
-    c = np.zeros(nv)
     for i, s in enumerate(SITES):
-        for j, b in enumerate(BRANDS):
-            c[idx(i, j)] = -(b["base_price"] / b["cv_base"]) * s["cv"]
-
-    A_ub, b_ub = [], []
-    add = lambda coef, rhs: (A_ub.append(coef), b_ub.append(rhs))
-
-    for j, b in enumerate(BRANDS):
-        row = np.zeros(nv); row[[idx(i, j) for i in range(n_s)]] = -1
-        add(row, -deals[b["id"]])                                   # Model 1
-        row = np.zeros(nv); row[[idx(i, j) for i in range(n_s)]] = 1
-        add(row, b["max_ship"])                                     # Model 2
-        row = np.zeros(nv)
-        for i, s in enumerate(SITES): row[idx(i, j)] = b["cv_min"] - s["cv"]
-        add(row, 0)                                                 # Model 6
-        row = np.zeros(nv)
-        for i, s in enumerate(SITES): row[idx(i, j)] = s["cv"] - b["cv_max"]
-        add(row, 0)                                                 # Model 7
-
-    for i, s in enumerate(SITES):
-        avail = s["opening"] + s["coal_getting"]
-        row = np.zeros(nv); row[[idx(i, j) for j in range(n_b)]] = 1
-        add(row, min(avail, avail - s["closing_min"]))              # Model 3 + 8
-        row = np.zeros(nv); row[[idx(i, j) for j in range(n_b)]] = -1
-        add(row, -(avail - s["closing_max"]))                       # Model 9
-
-    add(np.ones(nv), TOTAL_SHIPMENT_CAP)                            # Model 4
-
-    bounds = []
-    for i, s in enumerate(SITES):                                   # Model 5
         avail = s["opening"] + s["coal_getting"]
         for j in range(n_b):
-            bounds.append((0, avail if ALLOWANCE[s["id"]][j] else 0))
+            ub = avail if ALLOWANCE[s["id"]][j] else 0
+            x[(i, j)] = pulp.LpVariable(f"x_{i}_{j}", lowBound=0, upBound=ub)
 
-    res = linprog(c, A_ub=np.array(A_ub), b_ub=np.array(b_ub),
-                  bounds=bounds, method="highs")
-    if not res.success:
-        return None, f"scipy infeasible ({res.message}) — pakai baseline Excel"
+    # Objective: max Σ x * (base_price / cv_base) * cv_site
+    prob += pulp.lpSum(
+        x[(i, j)] * (BRANDS[j]["base_price"] / BRANDS[j]["cv_base"]) * SITES[i]["cv"]
+        for i in range(n_s) for j in range(n_b)
+    )
 
-    matrix = {s["id"]: [round(float(res.x[idx(i, j)]), 2) for j in range(n_b)]
-              for i, s in enumerate(SITES)}
-    return matrix, "scipy HiGHS LP — optimal"
-
-
-# ══════════════════════════════════════════════════════════════════════════
-# CONSTRAINT REPORT — audit Model 1 s.d. Model 9 ala dialog model OpenSolver
-# ══════════════════════════════════════════════════════════════════════════
-TOL = 0.51  # toleransi pembulatan (MT)
-
-def constraint_report(matrix, deals):
-    """Evaluasi setiap constraint terhadap solusi: LHS, operator, RHS,
-    slack, status satisfied & binding — meniru tampilan model OpenSolver."""
-    rows = []
-
-    def add(model, label, lhs, op, rhs, unit=""):
-        slack = (rhs - lhs) if op == "<=" else (lhs - rhs)
-        rows.append({
-            "model": model, "label": label,
-            "lhs": round(lhs, 2), "op": op, "rhs": round(rhs, 2),
-            "slack": round(slack, 2), "unit": unit,
-            "satisfied": slack >= -TOL,
-            "binding": abs(slack) <= TOL,
-        })
-
-    ship_brand = {b["id"]: sum(matrix[s["id"]][j] for s in SITES)
-                  for j, b in enumerate(BRANDS)}
-    cv_brand = {}
     for j, b in enumerate(BRANDS):
-        t = ship_brand[b["id"]]
-        cv_brand[b["id"]] = (sum(matrix[s["id"]][j] * s["cv"] for s in SITES) / t) if t > 0 else 0
+        ship_j = pulp.lpSum(x[(i, j)] for i in range(n_s))
+        # Model 1 : Σ_i x[i][j] >= deal_j
+        prob += ship_j >= deals[j]
+        # Model 2 : Σ_i x[i][j] <= max_ship_j
+        prob += ship_j <= b["max_ship"]
+        # Model 6 : Σ_i x*(cv_min - cv_i) <= 0
+        prob += pulp.lpSum(x[(i, j)] * (b["cv_min"] - SITES[i]["cv"]) for i in range(n_s)) <= 0
+        # Model 7 : Σ_i x*(cv_i - cv_max) <= 0
+        prob += pulp.lpSum(x[(i, j)] * (SITES[i]["cv"] - b["cv_max"]) for i in range(n_s)) <= 0
 
-    for b in BRANDS:
-        add("Model 1", f"Shipment {b['name']} ≥ deal", ship_brand[b["id"]], ">=", deals[b["id"]], "MT")
-    for b in BRANDS:
-        add("Model 2", f"Shipment {b['name']} ≤ max", ship_brand[b["id"]], "<=", b["max_ship"], "MT")
-
-    total_ship = 0
-    for s in SITES:
+    for i, s in enumerate(SITES):
         avail = s["opening"] + s["coal_getting"]
-        shipped = sum(matrix[s["id"]])
-        total_ship += shipped
-        add("Model 3", f"Blending {s['name']} ≤ available", shipped, "<=", avail, "MT")
-    add("Model 4", "Total blending ≤ plan kapasitas shipment", total_ship, "<=", TOTAL_SHIPMENT_CAP, "MT")
+        blend_i = pulp.lpSum(x[(i, j)] for j in range(n_b))
+        # Model 3 + Model 8 : Σ_j x[i][j] <= min(available, available - closing_min)
+        prob += blend_i <= min(avail, avail - s["closing_min"])
+        # Model 9 : Σ_j x[i][j] >= available - closing_max
+        prob += blend_i >= avail - s["closing_max"]
 
-    viol5 = sum(1 for i, s in enumerate(SITES) for j in range(len(BRANDS))
-                if not ALLOWANCE[s["id"]][j] and matrix[s["id"]][j] > TOL)
-    add("Model 5", "Blending allowance matrix (site × brand terlarang = 0)", viol5, "<=", 0, "pelanggaran")
+    # Model 4 : total shipment <= plan kapasitas shipment (3.000.000)
+    prob += pulp.lpSum(x[(i, j)] for i in range(n_s) for j in range(n_b)) <= TOTAL_SHIPMENT_CAP
 
-    for b in BRANDS:
-        if ship_brand[b["id"]] > TOL:
-            add("Model 6", f"CV blending {b['name']} ≥ min", cv_brand[b["id"]], ">=", b["cv_min"], "kcal/kg")
-            add("Model 7", f"CV blending {b['name']} ≤ max", cv_brand[b["id"]], "<=", b["cv_max"], "kcal/kg")
+    status = prob.solve(pulp.PULP_CBC_CMD(msg=0))
 
-    for s in SITES:
-        closing = s["opening"] + s["coal_getting"] - sum(matrix[s["id"]])
-        add("Model 8", f"Closing stock {s['name']} ≥ min", closing, ">=", s["closing_min"], "MT")
-        add("Model 9", f"Closing stock {s['name']} ≤ max", closing, "<=", s["closing_max"], "MT")
+    if pulp.LpStatus[status] != "Optimal":
+        return _baseline_solution(), f"solver infeasible ({pulp.LpStatus[status]}) — kembali ke baseline Excel"
 
-    return rows
+    matrix = {s["id"]: [round(float(x[(i, j)].value() or 0), 2) for j in range(n_b)]
+              for i, s in enumerate(SITES)}
+    return matrix, "pulp CBC LP — optimal"
 
 
 def _baseline_solution():
@@ -367,11 +242,9 @@ def api_optimize():
         if v is not None:
             overrides[b["id"]] = max(0.0, min(v, b["max_ship"]))
     matrix, solver_info = solve_blending(overrides or None)
-    deals_used = {b["id"]: overrides.get(b["id"], b["deal"]) for b in BRANDS}
     result = build_result(matrix)
     result["solver"] = solver_info
-    result["deal_used"] = deals_used
-    result["constraints"] = constraint_report(matrix, deals_used)
+    result["deal_used"] = {b["id"]: overrides.get(b["id"], b["deal"]) for b in BRANDS}
     return jsonify(result)
 
 
@@ -381,4 +254,6 @@ def index():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    import os
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
